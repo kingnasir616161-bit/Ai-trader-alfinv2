@@ -2,7 +2,7 @@ name: Build Asisten CEO Alfin
 
 on:
   workflow_dispatch:
-
+  
 jobs:
   build:
     runs-on: ubuntu-latest
