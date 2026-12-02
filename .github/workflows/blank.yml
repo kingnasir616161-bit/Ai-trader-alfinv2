@@ -7,24 +7,46 @@ on:
       - 'Asisten_CEO_Alfin_Proyek_Baru.zip'
       - '.github/workflows/blank.yml'
 
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Check ZIP
+        shell: bash
         run: |
-          ls -la
+          set -euo pipefail
           test -f Asisten_CEO_Alfin_Proyek_Baru.zip
 
       - name: Extract ZIP
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p source
-          unzip -o Asisten_CEO_Alfin_Proyek_Baru.zip -d source
-          ls -R source
+          unzip -oq Asisten_CEO_Alfin_Proyek_Baru.zip -d source
+
+          test -f source/settings.gradle.kts || test -f source/settings.gradle || {
+            echo "Gradle settings file tidak ditemukan di dalam source/."
+            find source -maxdepth 4 -type f | sort
+            exit 1
+          }
+
+          test -f source/app/build.gradle.kts || test -f source/app/build.gradle || {
+            echo "File Gradle untuk app tidak ditemukan di source/app/."
+            find source -maxdepth 4 -type f | sort
+            exit 1
+          }
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -32,22 +54,68 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
+      - name: Samakan target Java ke 17
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          candidates = (
+              Path("app/build.gradle.kts"),
+              Path("app/build.gradle"),
+          )
+          build_file = next((path for path in candidates if path.is_file()), None)
+
+          if build_file is None:
+              raise SystemExit("File app/build.gradle(.kts) tidak ditemukan.")
+
+          original = build_file.read_text()
+          updated = original.replace(
+              "JavaVersion.VERSION_1_8",
+              "JavaVersion.VERSION_17",
+          )
+
+          if updated != original:
+              build_file.write_text(updated)
+              print(f"Target Java di {build_file} diubah dari 1.8 ke 17.")
+          else:
+              print(f"Tidak ada JavaVersion.VERSION_1_8 di {build_file}; file tidak diubah.")
+          PY
+
       - name: Build APK
         working-directory: source
+        shell: bash
         run: |
           gradle --no-daemon \
             --console=plain \
             --stacktrace \
-            --info \
             :app:assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="source/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk" || {
+            echo "APK tidak ditemukan atau kosong: $apk"
+            exit 1
+          }
+          ls -lh "$apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Asisten-CEO-Alfin-APK
           path: source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
