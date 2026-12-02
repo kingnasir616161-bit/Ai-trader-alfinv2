@@ -1,20 +1,31 @@
+
 name: Build Asisten CEO Alfin
 
 on:
   workflow_dispatch:
-  
+  push:
+    paths:
+      - 'Asisten_CEO_Alfin_Proyek_Baru.zip'
+      - '.github/workflows/blank.yml'
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract project ZIP
+      - name: Check ZIP
+        run: |
+          ls -la
+          test -f Asisten_CEO_Alfin_Proyek_Baru.zip
+
+      - name: Extract ZIP
         run: |
           mkdir -p source
           unzip -o Asisten_CEO_Alfin_Proyek_Baru.zip -d source
+          ls -R source
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -37,4 +48,3 @@ jobs:
         with:
           name: Asisten-CEO-Alfin-APK
           path: source/app/build/outputs/apk/debug/app-debug.apk
-          
